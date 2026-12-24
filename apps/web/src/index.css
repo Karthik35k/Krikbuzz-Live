@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #050a14;
+    color: #f1f5f9;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  :focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-panel {
+  background: linear-gradient(180deg, rgba(17, 31, 56, 0.86) 0%, rgba(12, 22, 43, 0.92) 100%);
+  border: 1px solid rgba(38, 60, 102, 0.65);
+  backdrop-filter: blur(12px);
+}
+
+.hero-gradient {
+  background:
+    radial-gradient(circle at 85% 12%, rgba(16, 185, 129, 0.16), transparent 46%),
+    radial-gradient(circle at 12% 88%, rgba(14, 165, 233, 0.10), transparent 44%),
+    linear-gradient(135deg, #0d1a33 0%, #091224 55%, #07131e 100%);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(8, 16, 32, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(52, 211, 153, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(52, 211, 153, 0.45);
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.92); }
+}
+.animate-live-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-ball-in {
+  animation: slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
