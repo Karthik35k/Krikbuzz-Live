@@ -166,40 +166,6 @@ npm run build
 
 ---
 
-## Production Deployment
-
-### 1. Backend + Managed PostgreSQL on Render (Recommended)
-This repository includes a ready-to-use `render.yaml` Blueprint:
-1. Push the repository to GitHub.
-2. In Render Dashboard, click **New → Blueprint** and select the repo.
-3. Render provisions `krikbuzz-live-db` (managed PostgreSQL) and `krikbuzz-live-api` (persistent Node service running `apps/server`).
-4. Set `CORS_ORIGIN` to your deployed Vercel frontend URL (e.g. `https://krikbuzz-live.vercel.app`).
-5. Optionally set `GEMINI_API_KEY` (when omitted, deterministic AI fallbacks run seamlessly).
-6. Start command automatically executes `npx prisma migrate deploy && node dist/index.js`.
-7. Run the seed script once in the Render Shell if you want the sample fan/admin accounts:
-   ```bash
-   npx tsx prisma/seed.ts
-   ```
-8. Verify:
-   - `https://<your-api-domain>/api/health` → `{"status":"ok"}`
-   - `https://<your-api-domain>/api/matches`
-   - `wss://<your-api-domain>/ws?matchId=demo&since=0`
-
-> **Alternative (Railway):** Create a PostgreSQL service + Node service pointing to repo root (`Dockerfile`) or `apps/server`. Set `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGIN`, `ENABLE_SIMULATOR=true`, `SIMULATOR_INTERVAL_MS=2500`.
-
-### 2. Frontend on Vercel
-1. Import the GitHub repository in Vercel.
-2. Set **Root Directory** to `apps/web`.
-3. Framework preset: **Vite** (`apps/web/vercel.json` handles SPA rewrites).
-4. Configure environment variables:
-   - `VITE_API_URL=https://<your-api-domain>`
-   - `VITE_WS_URL=wss://<your-api-domain>`
-5. Deploy and verify live WebSocket connectivity (`Live #seq` badge in header).
-
-> Because the simulator runs inside the persistent Render/Railway backend process, live balls continue generating and persisting every 2.5 seconds even when your computer and browser are completely closed.
-
----
-
 ## Known Limitations & Trade-Offs
 
 - **Single-node WebSocket hub & rate limiter:** In-memory room maps and sliding-window rate limiter comfortably handle 50–1,000+ concurrent clients on one node; horizontal scaling across multiple backend pods requires Redis pub/sub and a Redis-backed rate limiter (detailed in `ARCHITECTURE.md`).
