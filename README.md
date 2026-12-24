@@ -96,21 +96,6 @@ krikbuzz-live/
 
 ---
 
-## Seeded Test Accounts
-
-Running `npm run db:seed` creates:
-
-| Role | Email | Password |
-| --- | --- | --- |
-| **ADMIN** | `admin@krikbuzz.live` | `AdminPass123!` |
-| **FAN** | `fan@krikbuzz.live` | `FanPass123!` |
-| **FAN** | `priya@krikbuzz.live` | `FanPass123!` |
-| **FAN** | `rohit@krikbuzz.live` | `FanPass123!` |
-
-*(You can override defaults with `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_FAN_EMAIL`, `SEED_FAN_PASSWORD`.)*
-
----
-
 ## Local Setup
 
 ### Prerequisites
