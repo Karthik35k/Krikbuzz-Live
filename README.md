@@ -2,6 +2,17 @@
 
 A full-stack, real-time cricket match center built as a monorepo with **React + Vite + TypeScript + Tailwind CSS**, **Node.js + Express + TypeScript**, **PostgreSQL + Prisma**, **native WebSockets (`ws`)**, **JWT + bcrypt**, and **Gemini AI with deterministic fallbacks**.
 
+## Live Deployment
+
+| Service | URL |
+| --- | --- |
+| **Frontend (Vercel)** | https://krikbuzz-live-iota-ten.vercel.app |
+| **Backend API (Render)** | https://krikbuzz-live-api-trke.onrender.com |
+| **Health Check** | https://krikbuzz-live-api-trke.onrender.com/api/health |
+| **Live Matches API** | https://krikbuzz-live-api-trke.onrender.com/api/matches |
+| **WebSocket Stream** | `wss://krikbuzz-live-api-trke.onrender.com/ws?matchId=demo&since=0` |
+| **GitHub Repository** | https://github.com/Karthik35k/Krikbuzz-Live |
+
 ---
 
 ## Features
@@ -107,20 +118,30 @@ Running `npm run db:seed` creates:
 - PostgreSQL 15+ (or Docker Compose)
 
 ### Option A: Local Development
-```bash
-# 1. Install dependencies
-npm install
 
-# 2. Configure environment variables
+**Windows (`cmd.exe`):**
+```cmd
+npm install
+copy .env.example apps\server\.env
+copy .env.example apps\web\.env
+```
+
+**macOS / Linux / Git Bash:**
+```bash
+npm install
 cp .env.example apps/server/.env
 cp .env.example apps/web/.env
+```
 
-# 3. Generate Prisma client, apply migrations, and seed database
+Update `DATABASE_URL` in `apps/server/.env` with your PostgreSQL credentials (and ensure the `krikbuzz_live` database exists), then run:
+
+```bash
+# Generate Prisma client, apply migrations inside apps/server, and seed database
 npm run db:generate
-npx prisma migrate dev --schema=apps/server/prisma/schema.prisma --name init
+npm run db:deploy -w apps/server
 npm run db:seed
 
-# 4. Run backend (http://localhost:4000) and frontend (http://localhost:5173)
+# Run backend (http://localhost:4000) and frontend (http://localhost:5173)
 npm run dev
 ```
 
