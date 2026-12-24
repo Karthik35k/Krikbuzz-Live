@@ -14,38 +14,65 @@ import { MatchSimulator, matchSimulator } from "../src/simulator/matchSimulator.
 
 const describeIfDb = process.env.DATABASE_URL ? describe : describe.skip;
 
-function openWs(url: string): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url);
-    ws.once("open", () => resolve(ws));
-    ws.once("error", reject);
-  });
+interface RecordingWs {
+  ws: WebSocket;
+  messages: WsOutgoingMessage[];
+  opened: Promise<void>;
+  waitFor: (
+    predicate: (messages: WsOutgoingMessage[]) => boolean,
+    timeoutMs?: number
+  ) => Promise<WsOutgoingMessage[]>;
 }
 
-function collectUntil<T extends WsOutgoingMessage = WsOutgoingMessage>(
-  ws: WebSocket,
-  predicate: (messages: T[]) => boolean,
-  timeoutMs = 5000
-): Promise<T[]> {
-  return new Promise((resolve, reject) => {
-    const messages: T[] = [];
-    const timer = setTimeout(() => {
-      ws.off("message", onMessage);
-      reject(new Error(`Timed out waiting for WS messages. Got ${messages.length}: ${JSON.stringify(messages)}`));
-    }, timeoutMs);
+function createRecordingWs(url: string): RecordingWs {
+  const ws = new WebSocket(url);
+  const messages: WsOutgoingMessage[] = [];
+  const waiters: Array<{
+    predicate: (msgs: WsOutgoingMessage[]) => boolean;
+    resolve: (msgs: WsOutgoingMessage[]) => void;
+    timer: NodeJS.Timeout;
+  }> = [];
 
-    const onMessage = (raw: WebSocket.RawData) => {
-      const parsed = JSON.parse(raw.toString()) as T;
-      messages.push(parsed);
-      if (predicate(messages)) {
-        clearTimeout(timer);
-        ws.off("message", onMessage);
-        resolve(messages);
+  // Attach message listener immediately so early replay frames are never dropped
+  ws.on("message", (raw) => {
+    const parsed = JSON.parse(raw.toString()) as WsOutgoingMessage;
+    messages.push(parsed);
+    for (let i = waiters.length - 1; i >= 0; i--) {
+      if (waiters[i].predicate(messages)) {
+        const w = waiters.splice(i, 1)[0];
+        clearTimeout(w.timer);
+        w.resolve([...messages]);
       }
-    };
-
-    ws.on("message", onMessage);
+    }
   });
+
+  const opened = new Promise<void>((resolve, reject) => {
+    ws.once("open", () => resolve());
+    ws.once("error", reject);
+  });
+
+  const waitFor = (
+    predicate: (msgs: WsOutgoingMessage[]) => boolean,
+    timeoutMs = 10000
+  ): Promise<WsOutgoingMessage[]> => {
+    if (predicate(messages)) {
+      return Promise.resolve([...messages]);
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const idx = waiters.findIndex((w) => w.timer === timer);
+        if (idx !== -1) waiters.splice(idx, 1);
+        reject(
+          new Error(
+            `Timed out waiting for WS messages. Got ${messages.length}: ${JSON.stringify(messages)}`
+          )
+        );
+      }, timeoutMs);
+      waiters.push({ predicate, resolve, timer });
+    });
+  };
+
+  return { ws, messages, opened, waitFor };
 }
 
 describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
@@ -335,12 +362,11 @@ describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
     }
 
     // Client reconnects with since=1 (should replay seq 2 and 3, then receive live seq 4)
-    const ws = await openWs(`${wsBase}/ws?matchId=demo&since=1`);
-    const replayPromise = collectUntil(
-      ws,
-      (msgs) => msgs.some((m) => m.type === "replay_complete")
+    const client = createRecordingWs(`${wsBase}/ws?matchId=demo&since=1`);
+    await client.opened;
+    const replayedMsgs = await client.waitFor((msgs) =>
+      msgs.some((m) => m.type === "replay_complete")
     );
-    const replayedMsgs = await replayPromise;
     const replayedSeqs = replayedMsgs
       .filter((m): m is Extract<WsOutgoingMessage, { type: "ball" }> => m.type === "ball")
       .map((m) => m.seq);
@@ -348,9 +374,8 @@ describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
     expect(replayedSeqs).toEqual([2, 3]);
 
     // Trigger live ball seq 4 and measure delivery latency (<1000ms)
-    const livePromise = collectUntil(
-      ws,
-      (msgs) => msgs.some((m) => m.type === "ball" && m.seq === 4)
+    const livePromise = client.waitFor((msgs) =>
+      msgs.some((m) => m.type === "ball" && m.seq === 4)
     );
     const start = Date.now();
     await matchSimulator.generateNextBall("demo", {
@@ -366,7 +391,7 @@ describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
     const ball4 = liveMsgs.find((m) => m.type === "ball" && m.seq === 4);
     expect(ball4).toBeDefined();
 
-    ws.close();
+    client.ws.close();
   });
 
   it("supports 50 concurrent WebSocket clients receiving live balls cleanly", async () => {
@@ -378,20 +403,21 @@ describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
     });
 
     const CLIENT_COUNT = 50;
-    const sockets = await Promise.all(
-      Array.from({ length: CLIENT_COUNT }, () => openWs(`${wsBase}/ws?matchId=demo&since=0`))
+    const clients = Array.from({ length: CLIENT_COUNT }, () =>
+      createRecordingWs(`${wsBase}/ws?matchId=demo&since=0`)
     );
+    await Promise.all(clients.map((c) => c.opened));
 
-    // Wait for all 50 clients to finish initial replay
+    // Wait for all 50 clients to finish initial replay (no messages lost even if replay beat Promise.all)
     await Promise.all(
-      sockets.map((ws) => collectUntil(ws, (msgs) => msgs.some((m) => m.type === "replay_complete")))
+      clients.map((c) => c.waitFor((msgs) => msgs.some((m) => m.type === "replay_complete")))
     );
 
     expect(wsHub.getClientCount("demo")).toBe(CLIENT_COUNT);
 
     // Broadcast live ball seq 2 to all 50 concurrent clients
     const waitAll = Promise.all(
-      sockets.map((ws) => collectUntil(ws, (msgs) => msgs.some((m) => m.type === "ball" && m.seq === 2)))
+      clients.map((c) => c.waitFor((msgs) => msgs.some((m) => m.type === "ball" && m.seq === 2)))
     );
     const start = Date.now();
     await matchSimulator.generateNextBall("demo", {
@@ -406,8 +432,8 @@ describeIfDb("Krikbuzz Live Full-Stack Integration Tests", () => {
     expect(results).toHaveLength(CLIENT_COUNT);
     expect(broadcastElapsed).toBeLessThan(1000);
 
-    for (const ws of sockets) {
-      ws.close();
+    for (const c of clients) {
+      c.ws.close();
     }
   });
 });
