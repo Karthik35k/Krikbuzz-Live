@@ -18,30 +18,37 @@ export function createApp() {
     })
   );
 
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin) {
-          callback(null, true);
-          return;
-        }
-        const normalized = origin.replace(/\/+$/, "");
-        if (
-          allowedOrigins.includes("*") ||
-          allowedOrigins.includes(normalized) ||
-          (process.env.NODE_ENV !== "production" &&
-            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized))
-        ) {
-          callback(null, true);
-          return;
-        }
-        callback(null, false);
-      },
-      credentials: true,
-      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization"],
-    })
-  );
+  const corsOptions: cors.CorsOptions = {
+    origin: (origin, callback) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = origin.trim().replace(/\/+$/, "").toLowerCase();
+      if (
+        allowedOrigins.includes("*") ||
+        allowedOrigins.includes(normalized) ||
+        (process.env.NODE_ENV !== "production" &&
+          /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized))
+      ) {
+        callback(null, true);
+        return;
+      }
+      if (process.env.NODE_ENV !== "test") {
+        console.warn(
+          `CORS blocked origin "${origin}". Allowed origins: [${allowedOrigins.join(", ")}]`
+        );
+      }
+      callback(null, false);
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204,
+  };
+
+  app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
 
   app.use(express.json({ limit: "256kb" }));
 

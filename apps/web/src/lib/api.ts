@@ -9,11 +9,17 @@ import type {
   User,
 } from "../types";
 
-const RAW_API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? "";
+const RAW_API_URL = (import.meta.env.VITE_API_URL as string | undefined)
+  ?.trim()
+  .replace(/^["']+|["']+$/g, "")
+  .trim() ?? "";
 export const API_BASE = RAW_API_URL.replace(/\/+$/, "");
 
 export function getWsBaseUrl(): string {
-  const configured = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
+  const configured = (import.meta.env.VITE_WS_URL as string | undefined)
+    ?.trim()
+    .replace(/^["']+|["']+$/g, "")
+    .trim();
   if (configured) {
     return configured.replace(/\/+$/, "");
   }
@@ -41,14 +47,24 @@ async function request<T>(
   options: RequestInit & { token?: string | null } = {}
 ): Promise<T> {
   const { token, headers, ...rest } = options;
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(headers ?? {}),
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...rest,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(headers ?? {}),
+      },
+    });
+  } catch (err) {
+    const detail = err instanceof Error && err.message ? ` (${err.message})` : "";
+    throw new ApiError(
+      0,
+      `Unable to reach the server. Please check your connection or backend CORS configuration${detail}.`,
+      "NETWORK_ERROR"
+    );
+  }
 
   let data: unknown = null;
   try {
@@ -66,23 +82,38 @@ async function request<T>(
     );
   }
 
+  if (data === null) {
+    throw new ApiError(response.status, "Invalid response from server.", "INVALID_RESPONSE");
+  }
+
   return data as T;
+}
+
+function assertAuthResponse(data: { token?: unknown; user?: unknown }): { token: string; user: User } {
+  if (typeof data.token !== "string" || !data.token || !data.user || typeof data.user !== "object") {
+    throw new ApiError(500, "Authentication response was incomplete. Please try again.", "INVALID_AUTH_RESPONSE");
+  }
+  return { token: data.token, user: data.user as User };
 }
 
 export const api = {
   health: () => request<{ status: string }>("/api/health"),
 
-  signup: (payload: { email: string; password: string; name: string }) =>
-    request<{ token: string; user: User }>("/api/auth/signup", {
+  signup: async (payload: { email: string; password: string; name: string }) => {
+    const data = await request<{ token?: unknown; user?: unknown }>("/api/auth/signup", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+    return assertAuthResponse(data);
+  },
 
-  login: (payload: { email: string; password: string }) =>
-    request<{ token: string; user: User }>("/api/auth/login", {
+  login: async (payload: { email: string; password: string }) => {
+    const data = await request<{ token?: unknown; user?: unknown }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+    return assertAuthResponse(data);
+  },
 
   me: (token: string) => request<{ user: User }>("/api/auth/me", { token }),
 

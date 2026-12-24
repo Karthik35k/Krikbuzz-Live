@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Bot, MessageSquare, Target, Trophy } from "lucide-react";
-import { api } from "./lib/api";
+import { api, ApiError } from "./lib/api";
 import { useMatchStream } from "./hooks/useMatchStream";
 import { Header } from "./components/Header";
 import { ScoreboardCard } from "./components/Scoreboard";
@@ -53,21 +53,26 @@ export function App() {
     setChatMessages,
   } = useMatchStream(selectedMatchId);
 
-  // Restore logged-in user session
+  // Restore logged-in user session on initial load or token change
   useEffect(() => {
     if (!token) {
       setUser(null);
       return;
     }
+    if (user) {
+      return;
+    }
     void api
       .me(token)
       .then((res) => setUser(res.user))
-      .catch(() => {
-        window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-        setToken(null);
-        setUser(null);
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+          setToken(null);
+          setUser(null);
+        }
       });
-  }, [token]);
+  }, [token, user]);
 
   // Load match list
   const loadMatches = useCallback(async () => {

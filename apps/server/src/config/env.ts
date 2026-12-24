@@ -48,6 +48,14 @@ export const env = loadEnv();
 export function getAllowedOrigins(corsOrigin: string = env.CORS_ORIGIN): string[] {
   return corsOrigin
     .split(",")
-    .map((o) => o.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
+    .map((raw) => raw.trim().replace(/^["']+|["']+$/g, "").trim())
+    .filter(Boolean)
+    .map((entry) => {
+      if (entry === "*") return "*";
+      try {
+        return new URL(entry).origin.toLowerCase();
+      } catch {
+        return entry.replace(/\/+$/, "").toLowerCase();
+      }
+    });
 }
